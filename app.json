@@ -1,0 +1,64 @@
+{
+  "expo": {
+    "name": "MedTriage-TN",
+    "slug": "medtriage-tn",
+    "scheme": "medtriage-tn",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "MedTriage-TN records synthetic/volunteer symptom speech locally for transcript confirmation (not a medical device; never uploaded without consent).",
+        "NSSpeechRecognitionUsageDescription": "MedTriage-TN transcribes Derja, French, and English speech locally for patient confirmation.",
+        "NSCameraUsageDescription": "MedTriage-TN captures synthetic imaging inputs for triage support review by a doctor.",
+        "NSPhotoLibraryUsageDescription": "MedTriage-TN selects synthetic imaging inputs for triage support review by a doctor."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": true,
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow MedTriage-TN to record speech for symptom transcript confirmation."
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow MedTriage-TN to select synthetic imaging inputs for doctor review.",
+          "cameraPermission": "Allow MedTriage-TN to capture synthetic imaging inputs for doctor review."
+        }
+      ],
+      "expo-status-bar",
+      "expo-asset",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
+        }
+      ],
+      "expo-speech-recognition",
+      "expo-font"
+    ]
+  }
+}

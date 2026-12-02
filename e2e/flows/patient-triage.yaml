@@ -1,0 +1,15 @@
+appId: medtriage-tn
+---
+# Synthetic patient triage flow (no real patient data, no PII)
+- launchApp
+- assertVisible: "Continue as Patient"
+- tapOn: "Continue as Patient"
+- assertVisible: "Text Input (Fallback)"
+- tapOn: "Text Input (Fallback)"
+- inputText: "Synthetic mild sore throat"
+- tapOn: "Submit for Triage"
+- assertVisible: "NEEDS_CONFIRMATION"
+- tapOn: "Confirm Transcript"
+- assertVisible: "Possible causes to discuss with a doctor"
+- assertVisible: "Findings for the doctor to review"
+- assertVisible: "SAMU 190"

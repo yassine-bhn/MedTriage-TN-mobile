@@ -1,0 +1,14 @@
+appId: medtriage-tn
+---
+# Synthetic doctor review flow (DOCTOR_REVIEW -> VALIDATED; no diagnosis)
+- launchApp
+- assertVisible: "Continue as Doctor"
+- tapOn: "Continue as Doctor"
+- assertVisible: "case-synthetic-0001"
+- tapOn: "case-synthetic-0001"
+- tapOn: "Doctor final review label (no prescriptions)"
+- inputText: "Synthetic routine follow-up"
+- tapOn: "Opaque synthetic signature token (no real name)"
+- inputText: "sig-synthetic-dr-0001"
+- tapOn: "Validate & Sign"
+- assertVisible: "VALIDATED"
