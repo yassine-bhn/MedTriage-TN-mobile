@@ -3,13 +3,15 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useTranslation } from '@/shared/i18n';
 import { recordSafeEvent } from '@/shared/lib';
-import { AmenaCard, AmenaIconTile, StatusBadge, TouchButton, useAppTheme } from '@/shared/ui';
+import { AmenaCard, AmenaIconTile, ProgressBar, StatusBadge, TouchButton, useAppTheme } from '@/shared/ui';
 
 export interface ImagingUploadCardProps {
   needsReupload?: boolean;
   reuploadReason?: string;
   onImageSelected: (selected: boolean) => void;
   onRequestReupload: (reason: string) => Promise<void>;
+  /** Optional 0..1 progress for a long-running upload; no API/contract change; no optimistic state. */
+  progress?: number;
 }
 
 /** Amena-styled synthetic imaging selection & NEEDS_REUPLOAD card. */
@@ -18,6 +20,7 @@ export function ImagingUploadCard({
   reuploadReason,
   onImageSelected,
   onRequestReupload,
+  progress,
 }: ImagingUploadCardProps) {
   const { colors } = useAppTheme();
   const { t } = useTranslation();
@@ -83,6 +86,10 @@ export function ImagingUploadCard({
           {t.triage.retrainHandoffNote}
         </Text>
       </View>
+
+      {busy || progress !== undefined ? (
+        <ProgressBar progress={progress} accessibilityLabel={t.common.loading} />
+      ) : null}
 
       <View style={styles.actions}>
         <TouchButton
