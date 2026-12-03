@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useDispatch } from 'react-redux';
 import { CaseState, ReportDTO } from '@/shared/config';
+import { caseCreated } from '@/entities/case';
 import { useTranslation } from '@/shared/i18n';
 import { createIdempotencyKey, createSyntheticCaseId, isSpeechRecognitionAvailable } from '@/shared/lib';
 import {
@@ -39,6 +41,7 @@ export function PatientTriagePage({ onCaseCreated }: PatientTriagePageProps) {
   const { locale, t } = useTranslation();
   const { apiClient, session } = useAuthSession();
   const { useSplitView } = useResponsiveLayout();
+  const dispatch = useDispatch();
 
   const [intakeMode, setIntakeMode] = useState<IntakeMode>('voice');
   const [activeCaseId, setActiveCaseId] = useState<string | null>(null);
@@ -69,6 +72,7 @@ export function PatientTriagePage({ onCaseCreated }: PatientTriagePageProps) {
       setActiveCaseId(res.case_id);
       setCaseState(res.state);
       setDraftTranscript(transcriptText);
+      dispatch(caseCreated(res.case_id)); // keep the case across tabs / remounts (Redux Toolkit)
       onCaseCreated?.(res.case_id);
       if (res.state !== 'NEEDS_CONFIRMATION') {
         await refreshReport(res.case_id);
@@ -104,6 +108,7 @@ export function PatientTriagePage({ onCaseCreated }: PatientTriagePageProps) {
   const handleRequestReupload = async (reason: string) => {
     const caseId = activeCaseId || createSyntheticCaseId();
     setErrorMessage(null);
+    setSubmitting(true);
     try {
       const res = await apiClient.reuploadImaging({
         case_id: caseId,
@@ -112,22 +117,33 @@ export function PatientTriagePage({ onCaseCreated }: PatientTriagePageProps) {
       });
       setActiveCaseId(res.case_id);
       setCaseState(res.state);
+      dispatch(caseCreated(res.case_id));
       onCaseCreated?.(res.case_id);
       await refreshReport(res.case_id);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Re-upload error');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleManualRetry = async () => {
     if (!activeCaseId) return;
     setErrorMessage(null);
-    const res = await apiClient.retryFailed({
-      case_id: activeCaseId,
-      idempotency_key: createIdempotencyKey('RetryFailed'),
-    });
-    setCaseState(res.state);
-    await refreshReport(activeCaseId);
+    setSubmitting(true);
+    try {
+      const res = await apiClient.retryFailed({
+        case_id: activeCaseId,
+        idempotency_key: createIdempotencyKey('RetryFailed'),
+      });
+      setCaseState(res.state);
+      await refreshReport(activeCaseId);
+    } catch (err) {
+      // Keep partial results valid; surface a retryable message instead of an unhandled rejection.
+      setErrorMessage(err instanceof Error ? err.message : 'Retry failed — please try again');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const stepProgress =

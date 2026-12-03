@@ -5,6 +5,12 @@ export interface TranslationBundle {
   localeLabel: string;
   appTitle: string;
   offlineBanner: string;
+  common: {
+    loading: string;
+    retry: string;
+    loadError: string;
+    noResults: string;
+  };
   nav: {
     home: string;
     triage: string;
@@ -225,6 +231,12 @@ const TRANSLATIONS: Record<AppLocale, TranslationBundle> = {
     localeLabel: 'Français',
     appTitle: 'MedTriage-TN',
     offlineBanner: 'Hors ligne : les modifications ne sont pas envoyées ; vos données saisies restent prêtes pour réessayer.',
+    common: {
+      loading: 'Chargement…',
+      retry: 'Réessayer',
+      loadError: 'Impossible de charger. Vérifiez votre connexion, puis réessayez.',
+      noResults: 'Aucun résultat.',
+    },
     nav: {
       home: 'Accueil',
       triage: 'Triage',
@@ -443,6 +455,12 @@ const TRANSLATIONS: Record<AppLocale, TranslationBundle> = {
     localeLabel: 'تونسي (Derja)',
     appTitle: 'MedTriage-TN',
     offlineBanner: 'ما فماش أنترنت: المعطيات تبقى محفوظة بش تعاود المحاولة.',
+    common: {
+      loading: 'تتشارجي…',
+      retry: 'عاود المحاولة',
+      loadError: 'ما نجمناش نشحالو. تأكد من الاتصال وعاود المحاولة.',
+      noResults: 'ما فماش نتائج.',
+    },
     nav: {
       home: 'الرئيسية',
       triage: 'الفرز',
@@ -661,6 +679,12 @@ const TRANSLATIONS: Record<AppLocale, TranslationBundle> = {
     localeLabel: 'English',
     appTitle: 'MedTriage-TN',
     offlineBanner: 'Offline: changes are not sent; your draft remains ready to retry.',
+    common: {
+      loading: 'Loading…',
+      retry: 'Retry',
+      loadError: 'Could not load. Check your connection and try again.',
+      noResults: 'No results.',
+    },
     nav: {
       home: 'Home',
       triage: 'Triage',

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ModelVersion } from '@/shared/config';
 import { useTranslation } from '@/shared/i18n';
@@ -20,6 +21,7 @@ export function AboutAttributionPage() {
   const { colors } = useAppTheme();
   const { t, locale } = useTranslation();
   const { apiClient, session, signOut } = useAuthSession();
+  const navigation = useNavigation();
   const [models, setModels] = useState<ModelVersion[]>([]);
 
   useEffect(() => {
@@ -109,6 +111,12 @@ export function AboutAttributionPage() {
           {t.about.datasetsAttributionPending}
         </Text>
       </AmenaCard>
+
+      <TouchButton
+        label="Contrat d’utilisation & consentement"
+        variant="outline"
+        onPress={() => navigation.navigate('TermsOfUse' as never)}
+      />
 
       {session ? (
         <TouchButton
