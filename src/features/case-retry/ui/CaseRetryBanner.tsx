@@ -18,6 +18,8 @@ export function CaseRetryBanner({ partial = false, onRetry }: CaseRetryBannerPro
     setRetrying(true);
     try {
       await onRetry();
+    } catch {
+      // Retry failures are surfaced by the caller; never emit an unhandled rejection.
     } finally {
       setRetrying(false);
     }

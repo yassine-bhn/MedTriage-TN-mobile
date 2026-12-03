@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  ActivityIndicator,
   Platform,
   Pressable,
   StyleSheet,
@@ -9,6 +8,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { MIN_TOUCH_TARGET, RADII, SPACING, useAppTheme } from './theme';
+import { Spinner } from './Spinner';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'outline' | 'dangerOutline';
 
@@ -105,7 +105,7 @@ export const TouchButton = React.memo(function TouchButton({
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={textColor} />
+        <Spinner color={textColor} />
       ) : (
         <Text style={[styles.label, compact ? styles.compactLabel : null, { color: textColor }]}>
           {label}

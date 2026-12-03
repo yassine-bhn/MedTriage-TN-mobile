@@ -14,6 +14,8 @@ import {
   useResponsiveLayout,
 } from '@/shared/ui';
 import { useAuthSession } from '@/features/auth-session';
+import { caseOpened, selectCreatedCaseIds } from '@/entities/case';
+import { useAppDispatch, useAppSelector } from './model';
 import { RoleSelectPage } from '@/pages/role-select';
 import { PatientTriagePage } from '@/pages/patient-triage';
 import { PatientCasesPage } from '@/pages/patient-cases';
@@ -21,10 +23,12 @@ import { CaseReportPage } from '@/pages/case-report';
 import { DoctorQueuePage } from '@/pages/doctor-queue';
 import { DoctorReviewPage } from '@/pages/doctor-review';
 import { AboutAttributionPage } from '@/pages/about-attribution';
+import { TermsOfUsePage } from '@/pages/terms-of-use';
 
 type PatientStackParamList = {
   PatientTabs: undefined;
   CaseReport: { caseId: string };
+  TermsOfUse: undefined;
 };
 
 type DoctorStackParamList = {
@@ -110,12 +114,15 @@ function PatientFlow() {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
   const { useRail } = useResponsiveLayout();
-  const [caseIds, setCaseIds] = useState<string[]>([]);
+  // Patient-created case ids persist across tab switches / remounts via Redux Toolkit.
+  const dispatch = useAppDispatch();
+  const caseIds = useAppSelector(selectCreatedCaseIds);
   const [railTab, setRailTab] = useState<'triage' | 'cases' | 'about'>('triage');
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
 
-  const recordCase = (id: string) => {
-    setCaseIds((prev) => (prev.includes(id) ? prev : [id, ...prev]));
+  const openCase = (id: string | null) => {
+    if (id) dispatch(caseOpened(id));
+    setSelectedCaseId(id);
   };
 
   if (useRail) {
@@ -134,7 +141,7 @@ function PatientFlow() {
           }}
         />
         <View style={styles.railContent}>
-          {railTab === 'triage' ? <PatientTriagePage onCaseCreated={recordCase} /> : null}
+          {railTab === 'triage' ? <PatientTriagePage /> : null}
           {railTab === 'cases' ? (
             selectedCaseId ? (
               <View style={styles.railDetail}>
@@ -149,7 +156,7 @@ function PatientFlow() {
                 <CaseReportPage caseId={selectedCaseId} />
               </View>
             ) : (
-              <PatientCasesPage caseIds={caseIds} onOpenCase={setSelectedCaseId} />
+              <PatientCasesPage caseIds={caseIds} onOpenCase={openCase} />
             )
           ) : null}
           {railTab === 'about' ? <AboutAttributionPage /> : null}
@@ -206,7 +213,24 @@ function PatientFlow() {
                 ),
               }}
             >
-              {() => <PatientTriagePage onCaseCreated={recordCase} />}
+              {() => <PatientTriagePage />}
+            </PatientTab.Screen>
+            <PatientTab.Screen
+              name="DiscussTab"
+              options={{
+                title: 'Discuss',
+                headerShown: false,
+                tabBarIcon: ({ focused, color }) => (
+                  <AmenaTabIcon
+                    icon="stethoscope"
+                    focused={focused}
+                    color={color}
+                    indicatorColor={colors.primary}
+                  />
+                ),
+              }}
+            >
+              {() => <PatientTriagePage />}
             </PatientTab.Screen>
             <PatientTab.Screen
               name="CasesTab"
@@ -226,7 +250,7 @@ function PatientFlow() {
               {() => (
                 <PatientCasesPage
                   caseIds={caseIds}
-                  onOpenCase={(caseId) => navigation.navigate('CaseReport', { caseId })}
+                  onOpenCase={(caseId) => { dispatch(caseOpened(caseId)); navigation.navigate('CaseReport', { caseId }); }}
                 />
               )}
             </PatientTab.Screen>
@@ -251,6 +275,11 @@ function PatientFlow() {
       <PatientStack.Screen name="CaseReport" options={{ title: t.nav.cases }}>
         {({ route }) => <CaseReportPage caseId={route.params.caseId} />}
       </PatientStack.Screen>
+      <PatientStack.Screen
+        name="TermsOfUse"
+        component={TermsOfUsePage}
+        options={{ title: 'Contrat d’utilisation' }}
+      />
     </PatientStack.Navigator>
   );
 }

@@ -6,12 +6,13 @@
 - **Framework:** React Native + Expo SDK 58 (`expo-audio` — never `expo-av`).
 - **Platforms & Form Factors:** Cross-platform iOS & Android (`app.json`), adaptive layout for phones (`<600dp`: Bottom Tabs + Stack) and tablets (`>=600dp`: Navigation Rail + Master-Detail Split View).
 - **Feature-Sliced Design (FSD):**
-  - `src/app/` — App providers (`SafeAreaProvider`, `I18nProvider`, `AuthSessionProvider`) & adaptive `RootNavigator`
+  - `src/app/` — App providers (`SafeAreaProvider`, `I18nProvider`, `AuthSessionProvider`, **Redux Toolkit `<Provider>`**) & adaptive `RootNavigator`; **`app/model`** holds the Redux Toolkit store (`makeStore`, typed `useAppDispatch`/`useAppSelector`/`useAppStore`, `RootState`, `AppDispatch`)
   - `src/pages/` — `role-select`, `patient-triage`, `patient-cases`, `case-report`, `doctor-queue`, `doctor-review`, `about-attribution`
   - `src/features/` — `auth-session`, `locale-switch`, `voice-record`, `text-triage`, `transcript-confirm`, `imaging-upload`, `doctor-validate`, `case-retry`
   - `src/entities/` — `case` (exact 13 persisted `CaseState`s), `report` (`UrgencySamuBanner`, `ReportView`), `model-registry`
   - `src/shared/` — `config` (OpenAPI constants + runtime env), `api` (`expo-secure-store` JWT + HTTP client + S0-06 mock transport), `lib` (no-PII logger, idempotency, NetInfo), `i18n` (`fr`, `ar-TN`, `en`), `ui` (HIG/M3 theme, `>=48dp` `TouchButton`, responsive breakpoints)
 - **Strict FSD lint:** `npm run lint:fsd` (`steiger ./src --fail-on-warnings`).
+- **State management (ADR-0007 + user req):** **Redux Toolkit** (`@reduxjs/toolkit` + `react-redux`). Store composed in `src/app/model`; slices live in their FSD layer. Current slice: `entities/case` `caseActivity` (`caseCreated` / `caseOpened` / `clearCaseActivity`; bounded 50, idempotent, no PII, no clinical content). Per-instance store in `AppProviders` (no module singleton; test isolation); `AuthSessionContext` retained alongside (`apiClient` not in Redux — not serializable). Patient-created cases persist across tab switches / tablet-rail remounts. **UX:** explicit loading / error + retry / partial-results-valid states; manual retry (`FAILED→…`, `DOCTOR_REVIEW→VALIDATED` unaffected) no longer throws; `CaseRetryBanner` swallows retry rejection.
 
 ## Commands
 

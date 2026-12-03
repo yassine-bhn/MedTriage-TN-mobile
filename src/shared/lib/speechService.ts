@@ -148,9 +148,21 @@ export function useSafeSpeechRecognitionEvent(
 ): void {
   useEffect(() => {
     const mod = getSpeechRecognitionModule();
-    const sub = mod?.addListener?.(eventName, listener);
+    if (!mod?.addListener) return;
+    let sub: { remove?: () => void } | undefined;
+    try {
+      sub = mod.addListener(eventName, listener);
+    } catch {
+      // Native speech-recognition module unavailable (e.g. Expo Go / stale build):
+      // safe no-op; callers fall back to expo-audio + text. Never let it escape.
+      return;
+    }
     return () => {
-      sub?.remove?.();
+      try {
+        sub?.remove?.();
+      } catch {
+        // Ignore native unsubscribe errors
+      }
     };
   }, [eventName, listener]);
 }

@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { TouchButton } from '@/shared/ui/TouchButton';
+import { AmenaInput } from '@/shared/ui/AmenaInput';
 import { AmenaHeader } from '@/shared/ui/AmenaHeader';
 import { getTranslations, SUPPORTED_LOCALES } from '@/shared/i18n/translations';
 
@@ -46,6 +47,16 @@ describe('shared/ui/TouchButton (mobile-design >= 48dp touch target + a11y)', ()
     expect(onPress).not.toHaveBeenCalled();
   });
 
+  it('loading renders shared Spinner, keeps label + busy + disabled', async () => {
+    const onPress = jest.fn();
+    const { getByRole } = await render(<TouchButton label="Save" onPress={onPress} loading />);
+    const button = getByRole('button', { name: 'Save' });
+    expect(button.props.accessibilityState).toMatchObject({ disabled: true, busy: true });
+    expect(getByRole('progressbar')).toBeTruthy();
+    await fireEvent.press(button);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
   it('renders AmenaHeader with optional back button action', async () => {
     const onBack = jest.fn();
     const { getByText, getByRole } = await render(
@@ -55,5 +66,34 @@ describe('shared/ui/TouchButton (mobile-design >= 48dp touch target + a11y)', ()
     expect(getByText('Case Detail')).toBeTruthy();
     await fireEvent.press(getByRole('button', { name: 'Go back' }));
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+describe('shared/ui AmenaInput', () => {
+  it('renders label, left icon, right text/icon, error and handles focus/blur + right press', async () => {
+    const onRightPress = jest.fn();
+    const { getByPlaceholderText, getByRole, getByText } = await render(
+      <AmenaInput
+        label="Code"
+        placeholder="Enter"
+        leftIcon="search"
+        rightText="RX"
+        rightIcon="check"
+        onRightPress={onRightPress}
+        rightAccessibilityLabel="confirm"
+        error="Required"
+        onFocus={() => undefined}
+        onBlur={() => undefined}
+      />
+    );
+    expect(getByText('Code')).toBeTruthy();
+    expect(getByText('RX')).toBeTruthy();
+    expect(getByText('Required')).toBeTruthy();
+    const input = getByPlaceholderText('Enter');
+    fireEvent(input, 'focus');
+    fireEvent(input, 'blur');
+    fireEvent.press(getByRole('button', { name: 'confirm' }));
+    expect(onRightPress).toHaveBeenCalled();
   });
 });

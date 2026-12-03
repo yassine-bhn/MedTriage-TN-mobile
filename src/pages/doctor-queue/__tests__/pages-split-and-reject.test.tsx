@@ -2,6 +2,8 @@ import React from 'react';
 import { Dimensions } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Provider } from 'react-redux';
+import { makeStore } from '@/app/model';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { I18nProvider } from '@/shared/i18n';
 import { clearSession, resetMockStore, saveSession } from '@/shared/api';
@@ -18,11 +20,13 @@ const INITIAL_METRICS = {
 
 function TestShell({ children }: { children: React.ReactNode }) {
   return (
-    <SafeAreaProvider initialMetrics={INITIAL_METRICS}>
-      <I18nProvider initialLocale="en">
-        <AuthSessionProvider>{children}</AuthSessionProvider>
-      </I18nProvider>
-    </SafeAreaProvider>
+    <Provider store={makeStore()}>
+      <SafeAreaProvider initialMetrics={INITIAL_METRICS}>
+        <I18nProvider initialLocale="en">
+          <AuthSessionProvider>{children}</AuthSessionProvider>
+        </I18nProvider>
+      </SafeAreaProvider>
+    </Provider>
   );
 }
 
@@ -84,7 +88,7 @@ describe('Pages detailed interactions & tablet split-views', () => {
     await fireEvent.press(getByRole('button', { name: 'In review' }));
     expect(await findByText('case-synthetic-0001')).toBeTruthy();
     await fireEvent.press(getByRole('button', { name: 'Emergency' }));
-    expect(await findByText(/No cases in this filter/i)).toBeTruthy();
+    expect(await findByText(/No results/i)).toBeTruthy();
     await fireEvent.press(getByRole('button', { name: /^All/ }));
     expect(await findByText('case-synthetic-0001')).toBeTruthy();
   });
