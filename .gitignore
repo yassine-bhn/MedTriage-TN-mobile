@@ -154,3 +154,6 @@ dataset/
 *.pickle
 *.ckpt
 *.bin
+
+# executing-plans scratch
+.superpowers/
