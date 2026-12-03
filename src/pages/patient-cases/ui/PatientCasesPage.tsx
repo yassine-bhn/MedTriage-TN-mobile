@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { CaseListSkeleton } from './CaseListSkeleton';
 import { CaseDTO, ReportDTO } from '@/shared/config';
 import { useTranslation } from '@/shared/i18n';
-import { AmenaCard, AmenaHeader, AmenaIcon, ScreenContainer, SPACING, useAppTheme, useResponsiveLayout } from '@/shared/ui';
+import { AmenaCard, AmenaHeader, AmenaIcon, ScreenContainer, SPACING, TouchButton, useAppTheme, useResponsiveLayout } from '@/shared/ui';
 import { CaseSummaryCard } from '@/entities/case';
 import { ReportView } from '@/entities/report';
 import { useAuthSession } from '@/features/auth-session';
@@ -23,12 +24,15 @@ export function PatientCasesPage({ caseIds, onOpenCase }: PatientCasesPageProps)
   const [cases, setCases] = useState<CaseDTO[]>([]);
   const [filter, setFilter] = useState<CaseFilter>('all');
   const [refreshing, setRefreshing] = useState(false);
+  const [loading, setLoading] = useState(true); // avoid a "no cases" flash before first load
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedReport, setSelectedReport] = useState<ReportDTO | null>(null);
 
   const idsToLoad = caseIds.length > 0 ? caseIds : ['case-synthetic-0001'];
 
   const loadCases = useCallback(async () => {
     setRefreshing(true);
+    setLoadError(null);
     try {
       const results = await Promise.all(idsToLoad.map((id) => apiClient.getCase(id)));
       setCases(results);
@@ -36,10 +40,14 @@ export function PatientCasesPage({ caseIds, onOpenCase }: PatientCasesPageProps)
         const rep = await apiClient.getReport(results[0].case_id);
         setSelectedReport(rep);
       }
+    } catch (err) {
+      // Keep partial results valid; surface a retryable error instead of a silent empty list.
+      setLoadError(err instanceof Error ? err.message : t.common.loadError);
     } finally {
       setRefreshing(false);
+      setLoading(false);
     }
-  }, [apiClient, idsToLoad.join(','), useSplitView]);
+  }, [apiClient, idsToLoad.join(','), useSplitView, t.common.loadError]);
 
   useEffect(() => {
     void loadCases();
@@ -122,25 +130,49 @@ export function PatientCasesPage({ caseIds, onOpenCase }: PatientCasesPageProps)
 
       <View style={useSplitView ? styles.splitRow : styles.single}>
         <View style={styles.listPane}>
-          <FlatList
-            data={filteredCases}
-            renderItem={renderItem}
-            keyExtractor={keyExtractor}
-            contentContainerStyle={styles.listContent}
-            ListEmptyComponent={
-              <AmenaCard>
-                <View style={styles.emptyBox}>
-                  <AmenaIcon name="cases" size={24} color={colors.textMuted} />
-                  <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-                    No cases in this filter.
-                  </Text>
-                </View>
-              </AmenaCard>
-            }
-            refreshControl={
-              <RefreshControl refreshing={refreshing} onRefresh={() => void loadCases()} />
-            }
-          />
+          {loadError ? (
+            <AmenaCard tone="danger">
+              <View style={styles.emptyBox}>
+                <AmenaIcon name="alert" size={24} color={colors.danger} />
+                <Text accessibilityRole="alert" style={[styles.emptyText, { color: colors.danger }]}>
+                  {t.common.loadError}
+                </Text>
+                <TouchButton
+                  label={t.common.retry}
+                  variant="danger"
+                  loading={refreshing}
+                  onPress={() => void loadCases()}
+                />
+              </View>
+            </AmenaCard>
+          ) : loading && cases.length === 0 ? (
+            <View style={styles.centerBox} accessible accessibilityRole="progressbar" accessibilityLabel={t.common.loading}>
+              <CaseListSkeleton />
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>{t.common.loading}</Text>
+            </View>
+          ) : (
+            <FlatList
+              data={filteredCases}
+              renderItem={renderItem}
+              keyExtractor={keyExtractor}
+              contentContainerStyle={styles.listContent}
+              ListEmptyComponent={
+                !loading && !refreshing ? (
+                  <AmenaCard>
+                    <View style={styles.emptyBox}>
+                      <AmenaIcon name="cases" size={24} color={colors.textMuted} />
+                      <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                        {t.common.noResults}
+                      </Text>
+                    </View>
+                  </AmenaCard>
+                ) : undefined
+              }
+              refreshControl={
+                <RefreshControl refreshing={refreshing} onRefresh={() => void loadCases()} />
+              }
+            />
+          )}
         </View>
         {useSplitView && selectedReport ? (
           <View style={styles.detailPane}>
@@ -195,5 +227,13 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 13.5,
     fontWeight: '600',
+    textAlign: 'center',
+  },
+  centerBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    paddingVertical: 24,
   },
 });
