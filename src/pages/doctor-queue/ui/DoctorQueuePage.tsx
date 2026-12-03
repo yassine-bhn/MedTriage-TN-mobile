@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { QueueSkeleton } from './QueueSkeleton';
 import { DoctorQueueItem, ReportDTO } from '@/shared/config';
 import { useTranslation } from '@/shared/i18n';
 import { createIdempotencyKey } from '@/shared/lib';
@@ -10,6 +11,7 @@ import {
   RADII,
   ScreenContainer,
   SPACING,
+  TouchButton,
   useAppTheme,
   useResponsiveLayout,
 } from '@/shared/ui';
@@ -32,10 +34,13 @@ export function DoctorQueuePage({
   const [items, setItems] = useState<DoctorQueueItem[]>([]);
   const [query, setQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [loading, setLoading] = useState(true); // avoid an "empty queue" flash before first load
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedReport, setSelectedReport] = useState<ReportDTO | null>(null);
 
   const loadQueue = useCallback(async () => {
     setRefreshing(true);
+    setLoadError(null);
     try {
       const dto = await apiClient.getDoctorQueue();
       setItems(dto.items);
@@ -43,10 +48,14 @@ export function DoctorQueuePage({
         const rep = await apiClient.getReport(dto.items[0].case_id);
         setSelectedReport(rep);
       }
+    } catch (err) {
+      // Keep partial results valid; surface a retryable error instead of a silent empty queue.
+      setLoadError(err instanceof Error ? err.message : t.common.loadError);
     } finally {
       setRefreshing(false);
+      setLoading(false);
     }
-  }, [apiClient, useSplitView]);
+  }, [apiClient, useSplitView, t.common.loadError]);
 
   useEffect(() => {
     void loadQueue();
@@ -111,22 +120,43 @@ export function DoctorQueuePage({
 
       <View style={useSplitView ? styles.splitRow : styles.single}>
         <View style={styles.listPane}>
-          <FlatList
-            data={filteredItems}
-            renderItem={renderItem}
-            keyExtractor={keyExtractor}
-            contentContainerStyle={styles.listContent}
-            ListEmptyComponent={
-              <AmenaCard>
-                <Text style={[styles.empty, { color: colors.textMuted }]}>
-                  {t.doctor.emptyQueue}
-                </Text>
-              </AmenaCard>
-            }
-            refreshControl={
-              <RefreshControl refreshing={refreshing} onRefresh={() => void loadQueue()} />
-            }
-          />
+          {loadError ? (
+            <AmenaCard tone="danger">
+              <Text accessibilityRole="alert" style={[styles.empty, { color: colors.danger }]}>
+                {t.common.loadError}
+              </Text>
+              <TouchButton
+                label={t.common.retry}
+                variant="danger"
+                loading={refreshing}
+                onPress={() => void loadQueue()}
+              />
+            </AmenaCard>
+          ) : loading && items.length === 0 ? (
+            <View style={styles.centerBox} accessible accessibilityRole="progressbar" accessibilityLabel={t.common.loading}>
+              <QueueSkeleton />
+              <Text style={[styles.empty, { color: colors.textMuted }]}>{t.common.loading}</Text>
+            </View>
+          ) : (
+            <FlatList
+              data={filteredItems}
+              renderItem={renderItem}
+              keyExtractor={keyExtractor}
+              contentContainerStyle={styles.listContent}
+              ListEmptyComponent={
+                !loading && !refreshing ? (
+                  <AmenaCard>
+                    <Text style={[styles.empty, { color: colors.textMuted }]}>
+                      {t.doctor.emptyQueue}
+                    </Text>
+                  </AmenaCard>
+                ) : undefined
+              }
+              refreshControl={
+                <RefreshControl refreshing={refreshing} onRefresh={() => void loadQueue()} />
+              }
+            />
+          )}
         </View>
 
         {useSplitView && selectedReport ? (
@@ -216,5 +246,12 @@ const styles = StyleSheet.create({
   empty: {
     fontSize: 14,
     textAlign: 'center',
+  },
+  centerBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    paddingVertical: 24,
   },
 });
