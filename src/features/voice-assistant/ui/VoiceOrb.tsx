@@ -1,17 +1,27 @@
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  AccessibilityInfo,
-  Animated,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import React, { useEffect, useMemo } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
+import Animated, {
+  Easing,
+  cancelAnimation,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
+import type { SharedValue } from 'react-native-reanimated';
 import { AmenaIcon, RADII, SPACING, useAppTheme } from '@/shared/ui';
 import { VoicePhase } from '../model/voiceDialogue';
+import {
+  WAVE_BAR_HEIGHT,
+  WAVE_BAR_WEIGHTS,
+  WAVE_TRANSITION_MS,
+  isPulseActive,
+  pulseDurationMs,
+  waveBarScale,
+} from '../model/orbMotion';
 
 export interface VoiceOrbProps {
   phase: VoicePhase;
@@ -21,7 +31,42 @@ export interface VoiceOrbProps {
   onPress: () => void;
 }
 
-const WAVE_BAR_WEIGHTS = [0.45, 0.72, 1.0, 0.85, 0.6];
+const PULSE_SCALE_EXTRA = 0.16;
+const HALO_OPACITY_REST = 0.22;
+const HALO_OPACITY_PULSE = 0.62;
+const HALO_OPACITY_REDUCED_MOTION = 0.25;
+const HALO_OPACITY_INITIAL = 0.32;
+const SETTLE_MS = 160;
+
+interface WaveBarProps {
+  index: number;
+  weight: number;
+  phase: VoicePhase;
+  level: SharedValue<number>;
+  color: string;
+}
+
+/** One wave bar. scaleY is computed on the UI thread from the shared live level. */
+const WaveBar = React.memo(function WaveBar({ index, weight, phase, level, color }: WaveBarProps) {
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        scaleY: withTiming(waveBarScale(phase, weight, level.value), {
+          duration: WAVE_TRANSITION_MS,
+          easing: Easing.inOut(Easing.ease),
+        }),
+      },
+    ],
+  }));
+
+  return (
+    <Animated.View
+      testID={`wave-bar-${index}`}
+      style={[styles.waveBar, { backgroundColor: color }, animatedStyle]}
+      accessible={false}
+    />
+  );
+});
 
 export const VoiceOrb = React.memo(function VoiceOrb({
   phase,
@@ -31,67 +76,44 @@ export const VoiceOrb = React.memo(function VoiceOrb({
   onPress,
 }: VoiceOrbProps) {
   const { colors } = useAppTheme();
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-  const haloOpacity = useRef(new Animated.Value(0.32)).current;
+  const reduceMotion = useReducedMotion();
+
+  // Orb halo pulse progress 0..1; phases unchanged, nothing new invented.
+  const pulse = useSharedValue(0);
+  // Live audio level fed into the wave bars on the UI thread (no JS re-render per sample).
+  const level = useSharedValue(audioLevel);
+
+  const pulseActive = isPulseActive(phase);
+  const pulseDuration = pulseDurationMs(phase);
 
   useEffect(() => {
-    let mounted = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (mounted) setReduceMotion(Boolean(enabled));
-      })
-      .catch(() => undefined);
+    level.value = audioLevel;
+  }, [audioLevel, level]);
+
+  useEffect(() => {
+    if (reduceMotion || !pulseActive) {
+      cancelAnimation(pulse);
+      pulse.value = withTiming(0, { duration: SETTLE_MS });
+      return undefined;
+    }
+    pulse.value = withRepeat(
+      withTiming(1, { duration: pulseDuration, easing: Easing.inOut(Easing.ease) }),
+      -1,
+      true
+    );
     return () => {
-      mounted = false;
+      cancelAnimation(pulse);
     };
-  }, []);
+  }, [pulse, pulseActive, pulseDuration, reduceMotion]);
 
-  useEffect(() => {
-    if (reduceMotion) {
-      pulseAnim.setValue(1);
-      haloOpacity.setValue(0.25);
-      return;
-    }
-
-    if (phase === 'listening' || phase === 'speaking' || phase === 'emergency') {
-      const duration = phase === 'emergency' ? 450 : phase === 'listening' ? 750 : 950;
-      const loop = Animated.loop(
-        Animated.parallel([
-          Animated.sequence([
-            Animated.timing(pulseAnim, {
-              toValue: 1.16,
-              duration,
-              useNativeDriver: true,
-            }),
-            Animated.timing(pulseAnim, {
-              toValue: 1,
-              duration,
-              useNativeDriver: true,
-            }),
-          ]),
-          Animated.sequence([
-            Animated.timing(haloOpacity, {
-              toValue: 0.62,
-              duration,
-              useNativeDriver: true,
-            }),
-            Animated.timing(haloOpacity, {
-              toValue: 0.22,
-              duration,
-              useNativeDriver: true,
-            }),
-          ]),
-        ])
-      );
-      loop.start();
-      return () => loop.stop();
-    }
-
-    pulseAnim.setValue(1);
-    haloOpacity.setValue(0.22);
-    return undefined;
-  }, [haloOpacity, phase, pulseAnim, reduceMotion]);
+  const haloStyle = useAnimatedStyle(() => {
+    const progress = reduceMotion ? 0 : pulse.value;
+    const baseOpacity = reduceMotion ? HALO_OPACITY_REDUCED_MOTION : HALO_OPACITY_REST;
+    return {
+      opacity: baseOpacity + progress * (HALO_OPACITY_PULSE - HALO_OPACITY_REST),
+      transform: [{ scale: 1 + progress * PULSE_SCALE_EXTRA }],
+    };
+  });
 
   const gradientColors: [string, string, string] =
     phase === 'emergency'
@@ -111,6 +133,12 @@ export const VoiceOrb = React.memo(function VoiceOrb({
         ? 'bell'
         : 'mic';
 
+  const waveColor = useMemo(() => {
+    if (phase === 'emergency') return colors.danger;
+    if (phase === 'idle') return colors.border;
+    return colors.primary;
+  }, [colors.border, colors.danger, colors.primary, phase]);
+
   const handlePress = () => {
     if (Platform.OS !== 'web') {
       void Haptics.impactAsync(
@@ -125,34 +153,16 @@ export const VoiceOrb = React.memo(function VoiceOrb({
   return (
     <View style={styles.wrapper}>
       <View style={styles.waveRow} accessible={false}>
-        {WAVE_BAR_WEIGHTS.map((weight, idx) => {
-          const activeFactor =
-            phase === 'listening'
-              ? Math.max(0.25, audioLevel * weight)
-              : phase === 'speaking'
-                ? 0.58 * weight
-                : phase === 'thinking'
-                  ? 0.35 * weight
-                  : 0.16;
-          const barHeight = Math.round(8 + activeFactor * 24);
-          return (
-            <View
-              key={`wave-${idx}`}
-              style={[
-                styles.waveBar,
-                {
-                  height: barHeight,
-                  backgroundColor:
-                    phase === 'emergency'
-                      ? colors.danger
-                      : phase === 'idle'
-                        ? colors.border
-                        : colors.primary,
-                },
-              ]}
-            />
-          );
-        })}
+        {WAVE_BAR_WEIGHTS.map((weight, idx) => (
+          <WaveBar
+            key={`wave-${idx}`}
+            index={idx}
+            weight={weight}
+            phase={phase}
+            level={level}
+            color={waveColor}
+          />
+        ))}
       </View>
 
       <View style={styles.orbContainer}>
@@ -160,11 +170,8 @@ export const VoiceOrb = React.memo(function VoiceOrb({
           pointerEvents="none"
           style={[
             styles.halo,
-            {
-              backgroundColor: gradientColors[0],
-              opacity: haloOpacity,
-              transform: [{ scale: pulseAnim }],
-            },
+            { backgroundColor: gradientColors[0] },
+            haloStyle,
           ]}
         />
         <Pressable
@@ -217,6 +224,7 @@ const styles = StyleSheet.create({
   },
   waveBar: {
     width: 5,
+    height: WAVE_BAR_HEIGHT,
     borderRadius: RADII.pill,
   },
   orbContainer: {
@@ -230,6 +238,7 @@ const styles = StyleSheet.create({
     width: 92,
     height: 92,
     borderRadius: 46,
+    opacity: HALO_OPACITY_INITIAL,
   },
   orbPressable: {
     width: 74,

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ModelVersion } from '@/shared/config';
+import { CaseState, ModelVersion } from '@/shared/config';
 import { useTranslation } from '@/shared/i18n';
 import {
   AmenaCard,
@@ -15,6 +15,7 @@ import {
 import { ModelVersionsList } from '@/entities/model-registry';
 import { useAuthSession } from '@/features/auth-session';
 import { LocaleSwitcher } from '@/features/locale-switch';
+import { ProviderConnectCard } from '@/features/provider-fallback';
 
 /** Amena-styled Profile, Language, Safety & Attribution page modeled on 12 · Profile. */
 export function AboutAttributionPage() {
@@ -23,6 +24,8 @@ export function AboutAttributionPage() {
   const { apiClient, session, signOut } = useAuthSession();
   const navigation = useNavigation();
   const [models, setModels] = useState<ModelVersion[]>([]);
+  const [caseStates, setCaseStates] = useState<CaseState[]>([]);
+  const [prototypeMode, setPrototypeMode] = useState<boolean | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -30,6 +33,20 @@ export function AboutAttributionPage() {
       .getModelVersions()
       .then((dto) => {
         if (active) setModels(dto.model_versions);
+      })
+      .catch(() => undefined);
+    apiClient
+      .getCaseStates?.()
+      .then((dto) => {
+        if (active && Array.isArray(dto?.states)) setCaseStates(dto.states);
+      })
+      .catch(() => undefined);
+    apiClient
+      .getPrototypeMode?.()
+      .then((dto) => {
+        if (active && typeof dto?.prototype_mode === 'boolean') {
+          setPrototypeMode(dto.prototype_mode);
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -64,6 +81,9 @@ export function AboutAttributionPage() {
       <AmenaCard>
         <LocaleSwitcher />
       </AmenaCard>
+
+      <Text style={[styles.sectionEyebrow, { color: colors.textMuted }]}>PROVIDER FALLBACK</Text>
+      <ProviderConnectCard />
 
       <Text style={[styles.sectionEyebrow, { color: colors.textMuted }]}>SAFETY & COMPLIANCE</Text>
       <AmenaCard style={styles.groupedCard}>
@@ -110,6 +130,16 @@ export function AboutAttributionPage() {
         <Text style={[styles.body, { color: colors.textMuted }]}>
           {t.about.datasetsAttributionPending}
         </Text>
+        {caseStates.length > 0 ? (
+          <Text style={[styles.body, { color: colors.textMuted }]}>
+            {`Persisted workflow states: ${caseStates.length}`}
+          </Text>
+        ) : null}
+        {prototypeMode !== null ? (
+          <Text style={[styles.body, { color: colors.textMuted }]}>
+            {`Prototype mode: ${prototypeMode ? 'enabled (synthetic)' : 'disabled'}`}
+          </Text>
+        ) : null}
       </AmenaCard>
 
       <TouchButton

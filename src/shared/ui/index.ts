@@ -27,3 +27,9 @@ export type { SkeletonProps } from './Skeleton';
 export { ProgressBar } from './ProgressBar';
 export type { ProgressBarProps } from './ProgressBar';
 export { useReducedMotion } from './useReducedMotion';
+
+export { MedTriageBar, MEDTRIAGE_BAR_ACCENT_LIGHT, MEDTRIAGE_BAR_INACTIVE, MEDTRIAGE_BAR_GRADIENT } from './MedTriageBar';
+export type { MedTriageBarProps, MedTriageBarLabels, MedTriageTabKey } from './MedTriageBar';
+
+export { MedTriageShell } from './MedTriageShell';
+export type { MedTriageShellProps } from './MedTriageShell';
