@@ -12,6 +12,8 @@ import {
   TouchButton,
   useAppTheme,
   useResponsiveLayout,
+  MedTriageBar,
+  MedTriageShell,
 } from '@/shared/ui';
 import { useAuthSession } from '@/features/auth-session';
 import { caseOpened, selectCreatedCaseIds } from '@/entities/case';
@@ -24,11 +26,13 @@ import { DoctorQueuePage } from '@/pages/doctor-queue';
 import { DoctorReviewPage } from '@/pages/doctor-review';
 import { AboutAttributionPage } from '@/pages/about-attribution';
 import { TermsOfUsePage } from '@/pages/terms-of-use';
+import { AppelVocalPage, ChatRedesignFlow } from '@/pages/chat-redesign';
 
 type PatientStackParamList = {
   PatientTabs: undefined;
   CaseReport: { caseId: string };
   TermsOfUse: undefined;
+  AppelVocal: undefined;
 };
 
 type DoctorStackParamList = {
@@ -110,6 +114,23 @@ function TabletRail({
   );
 }
 
+
+function activePatientTab(routeNames: string[], index: number): 'triage' | 'discuss' | 'dossiers' | 'about' | null {
+  const name = routeNames[index];
+  if (name === 'TriageTab') return 'triage';
+  if (name === 'DiscussTab') return 'discuss';
+  if (name === 'CasesTab') return 'dossiers';
+  if (name === 'AboutTab') return 'about';
+  return null;
+}
+
+function patientRouteFor(tab: string): string {
+  if (tab === 'triage') return 'TriageTab';
+  if (tab === 'discuss') return 'DiscussTab';
+  if (tab === 'dossiers') return 'CasesTab';
+  return 'AboutTab';
+}
+
 function PatientFlow() {
   const { t } = useTranslation();
   const { colors } = useAppTheme();
@@ -182,21 +203,14 @@ function PatientFlow() {
               headerTintColor: colors.text,
               headerTitleStyle: { fontWeight: '700', fontSize: 16 },
               headerShadowVisible: false,
-              tabBarActiveTintColor: colors.primary,
-              tabBarInactiveTintColor: colors.textMuted,
-              tabBarStyle: {
-                backgroundColor: colors.surface,
-                borderTopColor: colors.border,
-                borderTopWidth: 1,
-                height: 64,
-                paddingBottom: 8,
-                paddingTop: 6,
-              },
-              tabBarLabelStyle: {
-                fontSize: 11,
-                fontWeight: '600',
-              },
             }}
+            tabBar={({ state, navigation: tabNavigation }) => (
+              <MedTriageBar
+                activeTab={activePatientTab(state.routes.map((r) => r.name), state.index)}
+                onTabPress={(tab) => tabNavigation.navigate(patientRouteFor(tab))}
+                onVoicePress={() => navigation.navigate('AppelVocal')}
+              />
+            )}
           >
             <PatientTab.Screen
               name="TriageTab"
@@ -220,17 +234,9 @@ function PatientFlow() {
               options={{
                 title: 'Discuss',
                 headerShown: false,
-                tabBarIcon: ({ focused, color }) => (
-                  <AmenaTabIcon
-                    icon="stethoscope"
-                    focused={focused}
-                    color={color}
-                    indicatorColor={colors.primary}
-                  />
-                ),
               }}
             >
-              {() => <PatientTriagePage />}
+              {() => <ChatRedesignFlow />}
             </PatientTab.Screen>
             <PatientTab.Screen
               name="CasesTab"
@@ -273,15 +279,53 @@ function PatientFlow() {
         )}
       </PatientStack.Screen>
       <PatientStack.Screen name="CaseReport" options={{ title: t.nav.cases }}>
-        {({ route }) => <CaseReportPage caseId={route.params.caseId} />}
+        {({ navigation, route }) => (
+          <MedTriageShell
+            activeTab="dossiers"
+            onTabPress={(tab) => navigation.navigate('PatientTabs', { screen: patientRouteFor(tab) })}
+            onVoicePress={() => navigation.navigate('AppelVocal')}
+          >
+            <CaseReportPage caseId={route.params.caseId} />
+          </MedTriageShell>
+        )}
       </PatientStack.Screen>
-      <PatientStack.Screen
-        name="TermsOfUse"
-        component={TermsOfUsePage}
-        options={{ title: 'Contrat d’utilisation' }}
-      />
+      <PatientStack.Screen name="AppelVocal" options={{ headerShown: false }}>
+        {({ navigation }) => (
+          <MedTriageShell
+            activeTab="discuss"
+            onTabPress={(tab) => navigation.navigate('PatientTabs', { screen: patientRouteFor(tab) })}
+            onVoicePress={() => undefined}
+          >
+            <AppelVocalPage onHangUp={() => navigation.goBack()} />
+          </MedTriageShell>
+        )}
+      </PatientStack.Screen>
+      <PatientStack.Screen name="TermsOfUse" options={{ title: 'Contrat d’utilisation' }}>
+        {({ navigation }) => (
+          <MedTriageShell
+            activeTab="about"
+            onTabPress={(tab) => navigation.navigate('PatientTabs', { screen: patientRouteFor(tab) })}
+            onVoicePress={() => navigation.navigate('AppelVocal')}
+          >
+            <TermsOfUsePage />
+          </MedTriageShell>
+        )}
+      </PatientStack.Screen>
     </PatientStack.Navigator>
   );
+}
+
+
+function activeDoctorTab(routeNames: string[], index: number): 'triage' | 'discuss' | 'dossiers' | 'about' | null {
+  const name = routeNames[index];
+  if (name === 'QueueTab') return 'discuss';
+  if (name === 'DoctorAboutTab') return 'about';
+  return null;
+}
+
+function doctorRouteFor(tab: string): string {
+  if (tab === 'about') return 'DoctorAboutTab';
+  return 'QueueTab';
 }
 
 function DoctorFlow() {
@@ -346,21 +390,14 @@ function DoctorFlow() {
               headerTintColor: colors.text,
               headerTitleStyle: { fontWeight: '700', fontSize: 16 },
               headerShadowVisible: false,
-              tabBarActiveTintColor: colors.primary,
-              tabBarInactiveTintColor: colors.textMuted,
-              tabBarStyle: {
-                backgroundColor: colors.surface,
-                borderTopColor: colors.border,
-                borderTopWidth: 1,
-                height: 64,
-                paddingBottom: 8,
-                paddingTop: 6,
-              },
-              tabBarLabelStyle: {
-                fontSize: 11,
-                fontWeight: '600',
-              },
             }}
+            tabBar={({ state, navigation }) => (
+              <MedTriageBar
+                activeTab={activeDoctorTab(state.routes.map((r) => r.name), state.index)}
+                onTabPress={(tab) => navigation.navigate(doctorRouteFor(tab))}
+                onVoicePress={() => navigation.navigate(doctorRouteFor('discuss'))}
+              />
+            )}
           >
             <DoctorTab.Screen
               name="QueueTab"
@@ -402,7 +439,15 @@ function DoctorFlow() {
         )}
       </DoctorStack.Screen>
       <DoctorStack.Screen name="DoctorReview" options={{ title: t.nav.queue }}>
-        {({ route }) => <DoctorReviewPage caseId={route.params.caseId} />}
+        {({ navigation, route }) => (
+          <MedTriageShell
+            activeTab="discuss"
+            onTabPress={(tab) => navigation.navigate('DoctorTabs', { screen: doctorRouteFor(tab) })}
+            onVoicePress={() => navigation.navigate('DoctorTabs', { screen: 'QueueTab' })}
+          >
+            <DoctorReviewPage caseId={route.params.caseId} />
+          </MedTriageShell>
+        )}
       </DoctorStack.Screen>
     </DoctorStack.Navigator>
   );

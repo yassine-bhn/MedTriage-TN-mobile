@@ -7,6 +7,7 @@ import {
   BookAppointmentPayload,
   CancelAppointmentPayload,
   CaseDTO,
+  CaseStatesListDTO,
   CommandName,
   CommandResult,
   ConfirmTranscriptPayload,
@@ -15,21 +16,37 @@ import {
   DoctorQueueDTO,
   DoctorSpecialty,
   DoctorSummaryDTO,
+  JwtBlacklistPayload,
+  JwtObtainPairPayload,
+  JwtRefreshPayload,
+  JwtRefreshResponseDTO,
+  JwtTokenPairDTO,
+  JwtVerifyPayload,
   LoginPayload,
+  MeDTO,
   ModelVersionsDTO,
   NotificationsListDTO,
+  OpenApiSchemaDTO,
   OtpRequestPayload,
   OtpRequestResponse,
   OtpVerifyPayload,
   PharmacyDTO,
   PrescriptionDetailDTO,
   PrescriptionSummaryDTO,
+  PrototypeAnalysisStatusDTO,
+  PrototypeCommandName,
+  PrototypeCommandResult,
+  PrototypeModeDTO,
+  PrototypeReportDTO,
+  PrototypeReportLanguage,
   RegisterPayload,
   RejectReportPayload,
   ReportDTO,
   RescheduleAppointmentPayload,
+  ReserveVoiceAnalysisDTO,
   RetryFailedPayload,
   ReuploadImagingPayload,
+  RoleCheckDTO,
   SendToPharmacyPayload,
   SubmitCasePayload,
   UpdateProfilePayload,
@@ -37,8 +54,22 @@ import {
   VerifyRxCodeResultDTO,
 } from '@/shared/config';
 import { recordSafeEvent } from '@/shared/lib/logger';
-import { getAuthToken } from './secureTokenStore';
-import { handleMockCommand, handleMockQuery } from './mockTransport';
+import {
+  getAuthToken,
+  getRefreshToken,
+  getSessionMeta,
+  updateAuthToken,
+} from './secureTokenStore';
+import {
+  handleMockBlacklistJwtToken,
+  handleMockCommand,
+  handleMockObtainJwtPair,
+  handleMockPrototypeCommand,
+  handleMockQuery,
+  handleMockRefreshJwtToken,
+  handleMockReserveVoiceAnalysis,
+  handleMockVerifyJwtToken,
+} from './mockTransport';
 import {
   mockBookAppointment,
   mockCancelAppointment,
@@ -82,8 +113,32 @@ export interface ApiClient {
   retryFailed(payload: RetryFailedPayload): Promise<CommandResult>;
   getCase(caseId: string): Promise<CaseDTO>;
   getReport(caseId: string): Promise<ReportDTO>;
+  getCaseStates(): Promise<CaseStatesListDTO>;
   getDoctorQueue(): Promise<DoctorQueueDTO>;
   getModelVersions(): Promise<ModelVersionsDTO>;
+
+  // Django Accounts & JWT Auth (/api/accounts/*)
+  obtainJwtPair(payload: JwtObtainPairPayload): Promise<JwtTokenPairDTO>;
+  refreshJwtToken(payload: JwtRefreshPayload): Promise<JwtRefreshResponseDTO>;
+  verifyJwtToken(payload: JwtVerifyPayload): Promise<Record<string, never>>;
+  blacklistJwtToken(payload: JwtBlacklistPayload): Promise<Record<string, never>>;
+  getMe(): Promise<MeDTO>;
+  checkAdminMlOnly(): Promise<RoleCheckDTO>;
+  checkDoctorOnly(): Promise<RoleCheckDTO>;
+  checkPatientOnly(): Promise<RoleCheckDTO>;
+
+  // CH6 Prototype Mode (/api/v1/prototype*)
+  getPrototypeMode(): Promise<PrototypeModeDTO>;
+  getPrototypeReport(language?: PrototypeReportLanguage, caseId?: string): Promise<PrototypeReportDTO>;
+  getPrototypeAnalysisStatus(caseId: string): Promise<PrototypeAnalysisStatusDTO>;
+  reserveVoiceAnalysis(): Promise<ReserveVoiceAnalysisDTO>;
+  sendPrototypeCommand(
+    kind: PrototypeCommandName,
+    payload?: Record<string, unknown>
+  ): Promise<PrototypeCommandResult>;
+
+  // OpenAPI Schema (/api/schema/)
+  getApiSchema(): Promise<OpenApiSchemaDTO>;
 
   // Amena Extension APIs (F-DEV-16 .. F-DEV-20)
   registerAccount(payload: RegisterPayload): Promise<OtpRequestResponse>;
@@ -132,6 +187,40 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     };
   }
 
+  async function fetchWithAutoRefresh(
+    method: 'GET' | 'POST' | 'PATCH',
+    path: string,
+    token: string,
+    body?: unknown
+  ): Promise<Response> {
+    const doFetch = (authToken: string) =>
+      fetch(`${options.apiBaseUrl}${path}`, {
+        method,
+        headers: buildHeaders(authToken),
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+
+    let response = await doFetch(token);
+    if (response.status === 401) {
+      const refresh = await getRefreshToken();
+      if (refresh && refresh.trim()) {
+        const refreshRes = await fetch(`${options.apiBaseUrl}/api/accounts/token/refresh/`, {
+          method: 'POST',
+          headers: buildHeaders(),
+          body: JSON.stringify({ refresh }),
+        });
+        if (refreshRes.ok) {
+          const refreshed = (await refreshRes.json()) as JwtRefreshResponseDTO;
+          if (refreshed.access) {
+            await updateAuthToken(refreshed.access);
+            response = await doFetch(refreshed.access);
+          }
+        }
+      }
+    }
+    return response;
+  }
+
   async function postCommand<T extends object>(command: CommandName, body: T): Promise<CommandResult> {
     const token = await requireToken();
     if (!checkOnline()) {
@@ -144,11 +233,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       return handleMockCommand(command, body as never);
     }
 
-    const response = await fetch(`${options.apiBaseUrl}/api/v1/commands/${command}`, {
-      method: 'POST',
-      headers: buildHeaders(token),
-      body: JSON.stringify(body),
-    });
+    const response = await fetchWithAutoRefresh(
+      'POST',
+      `/api/v1/commands/${command}`,
+      token,
+      body
+    );
 
     if (!response.ok) {
       throw new Error(`HTTP ${response.status} on ${command}`);
@@ -165,14 +255,30 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     recordSafeEvent('api_query', { path });
 
     if (options.useContractMock) {
-      return handleMockQuery(path) as T;
+      const meta = await getSessionMeta();
+      return handleMockQuery(path, { token, role: meta?.role }) as T;
     }
 
+    const response = await fetchWithAutoRefresh('GET', path, token);
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status} on ${path}`);
+    }
+    return (await response.json()) as T;
+  }
+
+  async function publicGet<T>(path: string, mockFn: () => T): Promise<T> {
+    if (!checkOnline()) {
+      throw new Error('Offline: unable to reach server.');
+    }
+    recordSafeEvent('api_public_get', { path });
+    if (options.useContractMock) {
+      return mockFn();
+    }
     const response = await fetch(`${options.apiBaseUrl}${path}`, {
       method: 'GET',
-      headers: buildHeaders(token),
+      headers: buildHeaders(),
     });
-
     if (!response.ok) {
       throw new Error(`HTTP ${response.status} on ${path}`);
     }
@@ -212,11 +318,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     if (options.useContractMock) {
       return mockFn();
     }
-    const response = await fetch(`${options.apiBaseUrl}${path}`, {
-      method,
-      headers: buildHeaders(token),
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
+    const response = await fetchWithAutoRefresh(method, path, token, body);
     if (!response.ok) {
       throw new Error(`HTTP ${response.status} on ${path}`);
     }
@@ -232,8 +334,51 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     retryFailed: (payload) => postCommand('RetryFailed', payload),
     getCase: (caseId) => getQuery<CaseDTO>(`/api/v1/cases/${encodeURIComponent(caseId)}`),
     getReport: (caseId) => getQuery<ReportDTO>(`/api/v1/cases/${encodeURIComponent(caseId)}/report`),
+    getCaseStates: () => getQuery<CaseStatesListDTO>('/api/v1/cases'),
     getDoctorQueue: () => getQuery<DoctorQueueDTO>('/api/v1/doctor/queue'),
     getModelVersions: () => getQuery<ModelVersionsDTO>('/api/v1/models'),
+
+    obtainJwtPair: (payload) =>
+      publicPost('/api/accounts/token/', payload, () => handleMockObtainJwtPair(payload)),
+    refreshJwtToken: (payload) =>
+      publicPost('/api/accounts/token/refresh/', payload, () => handleMockRefreshJwtToken(payload)),
+    verifyJwtToken: (payload) =>
+      publicPost('/api/accounts/token/verify/', payload, () => handleMockVerifyJwtToken(payload)),
+    blacklistJwtToken: (payload) =>
+      publicPost('/api/accounts/token/blacklist/', payload, () =>
+        handleMockBlacklistJwtToken(payload)
+      ),
+    getMe: () => getQuery<MeDTO>('/api/accounts/me/'),
+    checkAdminMlOnly: () => getQuery<RoleCheckDTO>('/api/accounts/admin-ml-only/'),
+    checkDoctorOnly: () => getQuery<RoleCheckDTO>('/api/accounts/doctor-only/'),
+    checkPatientOnly: () => getQuery<RoleCheckDTO>('/api/accounts/patient-only/'),
+
+    getPrototypeMode: () => getQuery<PrototypeModeDTO>('/api/v1/prototype'),
+    getPrototypeReport: (language = 'DERJA_TN', caseId) => {
+      const qs = `?language=${encodeURIComponent(language)}`;
+      const path = caseId
+        ? `/api/v1/prototype/report/${encodeURIComponent(caseId)}${qs}`
+        : `/api/v1/prototype/report${qs}`;
+      return getQuery<PrototypeReportDTO>(path);
+    },
+    getPrototypeAnalysisStatus: (caseId) =>
+      getQuery<PrototypeAnalysisStatusDTO>(
+        `/api/v1/prototype/analysis-status/${encodeURIComponent(caseId)}`
+      ),
+    reserveVoiceAnalysis: () =>
+      authedExtension('POST', '/api/v1/prototype/voice-analysis', {}, () =>
+        handleMockReserveVoiceAnalysis()
+      ),
+    sendPrototypeCommand: (kind, payload = {}) =>
+      authedExtension(
+        'POST',
+        `/api/v1/prototype/commands/${encodeURIComponent(kind)}`,
+        payload,
+        () => handleMockPrototypeCommand(kind, payload)
+      ),
+
+    getApiSchema: () =>
+      publicGet('/api/schema/?format=json', () => handleMockQuery('/api/schema/') as OpenApiSchemaDTO),
 
     registerAccount: (payload) =>
       publicPost('/api/v1/auth/register/', payload, () => mockRegisterAccount(payload)),

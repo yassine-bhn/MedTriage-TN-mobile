@@ -8,7 +8,7 @@ module.exports = function (api) {
 
   if (isTest) {
     return {
-      presets: [babelPresetExpo],
+      presets: [[babelPresetExpo, { reanimated: false, worklets: false }]],
     };
   }
 

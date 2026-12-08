@@ -1,4 +1,11 @@
-export { clearSession, getAuthToken, getSessionMeta, saveSession } from './secureTokenStore';
+export {
+  clearSession,
+  getAuthToken,
+  getRefreshToken,
+  getSessionMeta,
+  saveSession,
+  updateAuthToken,
+} from './secureTokenStore';
 export type { SessionData } from './secureTokenStore';
 export { createApiClient } from './client';
 export type { ApiClient, ApiClientOptions } from './client';

@@ -201,3 +201,189 @@ export interface RetryFailedPayload {
   case_id: string;
   idempotency_key: string;
 }
+
+// ----------------------------- Case States List (GET /api/v1/cases) -----------------------------
+export interface CaseStatesListDTO {
+  schema_version: typeof SCHEMA_VERSION;
+  states: CaseState[];
+}
+
+// ----------------------------- Accounts & JWT Auth (/api/accounts/*) -----------------------------
+export interface JwtObtainPairPayload {
+  username: string;
+  password: string;
+}
+
+export interface JwtTokenPairDTO {
+  access: string;
+  refresh: string;
+}
+
+export interface JwtRefreshPayload {
+  refresh: string;
+}
+
+export interface JwtRefreshResponseDTO {
+  access: string;
+  refresh?: string;
+}
+
+export interface JwtVerifyPayload {
+  token: string;
+}
+
+export interface JwtBlacklistPayload {
+  refresh: string;
+}
+
+export interface MeDTO {
+  id: number | string;
+  role: Role | null;
+  is_active: boolean;
+}
+
+export interface RoleCheckDTO {
+  ok: boolean;
+  role: Role;
+}
+
+// ----------------------------- CH6 Prototype Mode (/api/v1/prototype*) -----------------------------
+export const PROTOTYPE_COMMANDS = [
+  'SubmitChatMessage',
+  'AttachImage',
+  'StartAnalysis',
+  'EndVoiceCall',
+  'RecordTranscription',
+  'SetReportLanguage',
+  'RequestReportTts',
+  'ReserveVoiceAnalysis',
+  'ValidateCase',
+] as const;
+export type PrototypeCommandName = (typeof PROTOTYPE_COMMANDS)[number];
+
+export const PROTOTYPE_REPORT_LANGUAGES = ['DERJA_TN', 'FR', 'EN'] as const;
+export type PrototypeReportLanguage = (typeof PROTOTYPE_REPORT_LANGUAGES)[number];
+
+export interface PrototypeSafetyFlags {
+  not_a_diagnosis: boolean;
+  rules_before_models: boolean;
+  red_flag_yaml_no_ml: boolean;
+  emergency_samu_190: boolean;
+  emergency_police_197: boolean;
+  emergency_civil_protection_198: boolean;
+  emergency_synchronous_vs_eventual: boolean;
+  doctor_review_then_validated: boolean;
+  real_doctor_confirms_including_medicine: boolean;
+  no_medical_claims_from_voice: boolean;
+  transcript_confirmation_mandatory: boolean;
+  no_pii: boolean;
+  no_silent_drop: boolean;
+  schema_version: typeof SCHEMA_VERSION;
+  patient_wording_possible_causes: string;
+  patient_wording_findings_for_review: string;
+  prototype_cannot_downgrade_safety: boolean;
+  prototype_excluded_from_training_and_promotion: boolean;
+  medication_only_via_doctor_confirmed_medicines_slot: boolean;
+  no_medication_in_prototype: boolean;
+  no_invented_dosage: boolean;
+}
+
+export interface PrototypeLabel {
+  synthetic: boolean;
+  clearly_labeled: boolean;
+  no_real_clinical_output: boolean;
+  not_mistakable_for_real_result: boolean;
+  label_fr: string;
+  label_ar_tn: string;
+  label_en: string;
+}
+
+export interface PrototypeModeDTO {
+  schema_version: typeof SCHEMA_VERSION;
+  prototype_mode: boolean;
+  safety: PrototypeSafetyFlags;
+  prototype: PrototypeLabel | null;
+  retained_screens_safety: string[];
+}
+
+export interface PrototypeReportContent {
+  title: string;
+  intro: string;
+  possible: string;
+  confirm: string;
+  samu: string;
+}
+
+export interface PrototypeReportDTO {
+  schema_version: typeof SCHEMA_VERSION;
+  prototype_mode: boolean;
+  synthetic: boolean;
+  not_a_diagnosis: boolean;
+  validation_state: 'DOCTOR_REVIEW';
+  language: PrototypeReportLanguage;
+  languages: PrototypeReportLanguage[];
+  report: PrototypeReportContent;
+  safety: PrototypeSafetyFlags;
+}
+
+export interface PrototypeAnalysisStep {
+  key: string;
+  done: boolean;
+  label_fr: string;
+}
+
+export interface PrototypeAnalysisStatusDTO {
+  schema_version: typeof SCHEMA_VERSION;
+  prototype_mode: boolean;
+  synthetic: boolean;
+  steps: PrototypeAnalysisStep[];
+  partial_results_valid: boolean;
+  state: string;
+  failed: boolean;
+  retry: {
+    safe: boolean;
+    manual: boolean;
+  };
+  no_silent_drop: boolean;
+}
+
+export interface ReserveVoiceAnalysisDTO {
+  schema_version: typeof SCHEMA_VERSION;
+  accepted: boolean;
+  noop: boolean;
+  status: 'BIENTOT';
+  no_clinical_output: boolean;
+  no_medical_claims_from_voice: boolean;
+  non_trained: boolean;
+  no_silent_drop: boolean;
+}
+
+export interface PrototypeCommandResult {
+  schema_version: typeof SCHEMA_VERSION;
+  prototype_mode: boolean;
+  command: PrototypeCommandName;
+  accepted: boolean;
+  noop_prototype: boolean;
+  no_clinical_output: boolean;
+  no_pii: boolean;
+  no_medical_claims_from_voice: boolean;
+  transcript_confirmation_mandatory: boolean;
+  red_flag_first_synchronous_samu_190: boolean;
+  emergency_samu_190: boolean;
+  doctor_review_then_validated: boolean;
+  not_fed_to_training_or_promotion: boolean;
+  no_silent_drop: boolean;
+  note_real_validation: string;
+}
+
+// ----------------------------- OpenAPI Schema (GET /api/schema/) -----------------------------
+export interface OpenApiSchemaDTO {
+  openapi: string;
+  info: {
+    title: string;
+    version: string;
+    description?: string;
+  };
+  paths: Record<string, unknown>;
+  [key: string]: unknown;
+}

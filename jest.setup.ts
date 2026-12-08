@@ -121,3 +121,47 @@ jest.mock('@expo/vector-icons', () => ({
   Ionicons: () => null,
   MaterialIcons: () => null,
 }));
+
+jest.mock('react-native-reanimated', () => {
+  const React = require('react') as typeof import('react');
+  const { View } = require('react-native');
+  const noop = () => undefined;
+  const identity = <T>(value: T): T => value;
+
+  return {
+    __esModule: true,
+    default: {
+      View,
+      Text: View,
+      createAnimatedComponent: <T>(component: T): T => component,
+    },
+    Easing: {
+      linear: noop,
+      ease: noop,
+      sin: noop,
+      inOut: () => noop,
+    },
+    cancelAnimation: noop,
+    runOnJS: identity,
+    runOnUI: identity,
+    useReducedMotion: jest.fn(() => false),
+    useSharedValue: <T>(initial: T): { value: T } => {
+      const ref = React.useRef<{ value: T } | null>(null);
+      if (ref.current == null) {
+        ref.current = { value: initial };
+      }
+      return ref.current;
+    },
+    useAnimatedStyle: (updater: () => unknown): unknown => updater(),
+    useDerivedValue: (updater: () => unknown): { value: unknown } => ({ value: updater() }),
+    withDelay: <T>(_delay: number, next: T): T => next,
+    withRepeat: identity,
+    withSequence: (...values: unknown[]): unknown => values[0],
+    withSpring: <T>(toValue: T): T => toValue,
+    withTiming: <T>(toValue: T): T => toValue,
+  };
+});
+
+jest.mock('react-native-worklets', () => ({
+  __esModule: true,
+}));

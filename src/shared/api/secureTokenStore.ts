@@ -3,11 +3,13 @@ import * as SecureStore from 'expo-secure-store';
 import { Role } from '@/shared/config/contract';
 
 const TOKEN_KEY = 'medtriage_jwt_token';
+const REFRESH_TOKEN_KEY = 'medtriage_jwt_refresh_token';
 const ACTOR_ID_KEY = 'medtriage_actor_id';
 const ROLE_KEY = 'medtriage_actor_role';
 
 export interface SessionData {
   token: string;
+  refreshToken?: string;
   actorId: string;
   role: Role;
 }
@@ -48,12 +50,25 @@ async function deleteItem(key: string): Promise<void> {
 
 export async function saveSession(session: SessionData): Promise<void> {
   await setItem(TOKEN_KEY, session.token);
+  if (session.refreshToken !== undefined) {
+    await setItem(REFRESH_TOKEN_KEY, session.refreshToken);
+  } else {
+    await deleteItem(REFRESH_TOKEN_KEY);
+  }
   await setItem(ACTOR_ID_KEY, session.actorId);
   await setItem(ROLE_KEY, session.role);
 }
 
+export async function updateAuthToken(token: string): Promise<void> {
+  await setItem(TOKEN_KEY, token);
+}
+
 export async function getAuthToken(): Promise<string | null> {
   return getItem(TOKEN_KEY);
+}
+
+export async function getRefreshToken(): Promise<string | null> {
+  return getItem(REFRESH_TOKEN_KEY);
 }
 
 export async function getSessionMeta(): Promise<{ actorId: string; role: Role } | null> {
@@ -66,6 +81,7 @@ export async function getSessionMeta(): Promise<{ actorId: string; role: Role } 
 
 export async function clearSession(): Promise<void> {
   await deleteItem(TOKEN_KEY);
+  await deleteItem(REFRESH_TOKEN_KEY);
   await deleteItem(ACTOR_ID_KEY);
   await deleteItem(ROLE_KEY);
 }

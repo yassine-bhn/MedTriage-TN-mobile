@@ -5,8 +5,10 @@ import {
   createApiClient,
   ApiClient,
   getAuthToken,
+  getRefreshToken,
   getSessionMeta,
   saveSession,
+  updateAuthToken,
 } from '@/shared/api';
 import { getRuntimeConfig } from '@/shared/config';
 import { recordSafeEvent, useNetworkStatus } from '@/shared/lib';
@@ -16,11 +18,13 @@ export interface ActiveSession {
   role: Role;
 }
 
-interface AuthSessionContextValue {
+export interface AuthSessionContextValue {
   session: ActiveSession | null;
   loading: boolean;
   apiClient: ApiClient;
   signInAsRole: (role: 'patient' | 'doctor') => Promise<void>;
+  signInWithCredentials: (username: string, password: string) => Promise<void>;
+  refreshSession: () => Promise<boolean>;
   signOut: () => Promise<void>;
 }
 
@@ -67,19 +71,78 @@ export function AuthSessionProvider({ children }: { children: React.ReactNode })
     setSession({ actorId, role });
   }, []);
 
+  const signInWithCredentials = useCallback(
+    async (username: string, password: string) => {
+      const pair = await apiClient.obtainJwtPair({ username, password });
+      await saveSession({
+        token: pair.access,
+        refreshToken: pair.refresh,
+        actorId: 'pending',
+        role: 'patient',
+      });
+      try {
+        const me = await apiClient.getMe();
+        const role: Role = me.role ?? 'patient';
+        const actorId = String(me.id);
+        await saveSession({
+          token: pair.access,
+          refreshToken: pair.refresh,
+          actorId,
+          role,
+        });
+        recordSafeEvent('session_started', { role, actor_id: actorId, auth_mode: 'jwt' });
+        setSession({ actorId, role });
+      } catch (err) {
+        await clearSession();
+        throw err;
+      }
+    },
+    [apiClient]
+  );
+
+  const refreshSession = useCallback(async (): Promise<boolean> => {
+    const refresh = await getRefreshToken();
+    if (!refresh) return false;
+    try {
+      const next = await apiClient.refreshJwtToken({ refresh });
+      if (!next.access) return false;
+      await updateAuthToken(next.access);
+      recordSafeEvent('session_refreshed', {});
+      return true;
+    } catch {
+      return false;
+    }
+  }, [apiClient]);
+
   const signOut = useCallback(async () => {
+    const refresh = await getRefreshToken();
+    if (refresh) {
+      await apiClient.blacklistJwtToken({ refresh }).catch(() => undefined);
+    }
     await clearSession();
     recordSafeEvent('session_cleared', {});
     setSession(null);
-  }, []);
+  }, [apiClient]);
 
   return (
     <AuthSessionContext.Provider
-      value={{ session, loading, apiClient, signInAsRole, signOut }}
+      value={{
+        session,
+        loading,
+        apiClient,
+        signInAsRole,
+        signInWithCredentials,
+        refreshSession,
+        signOut,
+      }}
     >
       {children}
     </AuthSessionContext.Provider>
   );
+}
+
+export function useOptionalAuthSession(): AuthSessionContextValue | null {
+  return useContext(AuthSessionContext);
 }
 
 export function useAuthSession(): AuthSessionContextValue {

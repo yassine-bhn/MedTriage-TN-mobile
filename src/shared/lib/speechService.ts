@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { requireOptionalNativeModule } from 'expo';
 import * as Speech from 'expo-speech';
 import { AudioModule } from 'expo-audio';
 import { AppLocale } from '@/shared/i18n';
@@ -31,14 +32,35 @@ const LOCALE_SPEECH_TAGS: Record<AppLocale, string> = {
 let resolvedSpeechModule: SpeechRecognitionModuleLike | null | undefined;
 
 /**
+ * True only when the `ExpoSpeechRecognition` native module is actually linked
+ * (i.e. a development/build binary). In Expo Go it is absent.
+ */
+function isNativeSpeechRecognitionLinked(): boolean {
+  try {
+    return Boolean(requireOptionalNativeModule('ExpoSpeechRecognition'));
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Lazily loads `expo-speech-recognition` so Expo Go (which lacks custom native
  * modules) falls back safely to `expo-audio` + text/quick prompts without crashing.
+ *
+ * The native module is probed first: requiring the JS package while the native
+ * side is missing makes Metro report the module-factory failure as a FATAL
+ * error that the `try/catch` below cannot suppress. Skipping the require when
+ * the native module is absent keeps Expo Go free of that red error.
  */
 export function getSpeechRecognitionModule(): SpeechRecognitionModuleLike | null {
   if (resolvedSpeechModule !== undefined && process.env.NODE_ENV !== 'test') {
     return resolvedSpeechModule;
   }
   try {
+    if (process.env.NODE_ENV !== 'test' && !isNativeSpeechRecognitionLinked()) {
+      resolvedSpeechModule = null;
+      return resolvedSpeechModule;
+    }
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const pkg = require('expo-speech-recognition') as {
       ExpoSpeechRecognitionModule?: SpeechRecognitionModuleLike;
